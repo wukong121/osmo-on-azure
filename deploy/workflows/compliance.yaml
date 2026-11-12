@@ -1,0 +1,86 @@
+# Compliance-aware scheduling (files/compliance/compliance.py, policy in files/compliance/policy.json).
+#
+#   step=seed     sample externally sourced dataset with test personal data -> data lake + AzureML
+#                 data asset <asset_name>:<version>, classification=restricted (Azure pool)
+#   step=check    policy decision for <asset> on <target_pool>; fails (exit 3) when denied. Runs on
+#                 the Azure pool before anything is dispatched to <target_pool>
+#   step=deid     de-identify <asset> with Azure AI Language (PII) + Azure AI Face (detection), register
+#                 the result as a new version, classification=deidentified (Azure pool only: the AI
+#                 services are reached through private endpoints with Workload Identity, no keys)
+#   step=consume  stand-in for a training / preprocessing job on <target_pool>: re-checks the policy in
+#                 the pool before downloading, writes stats + a manifest (inputs, hashes, pool) and
+#                 publishes both to the data lake under compliance-runs/<run_id>/<pool>/
+#
+# Submit with deploy/scripts/10-compliance.sh.
+workflow:
+  name: compliance-{{step}}
+  timeout:
+    exec_timeout: 1h
+    queue_timeout: 30m
+  resources:
+    default:
+{% if platform %}
+      platform: "{{platform}}"
+      gpu: 1
+{% endif %}
+      cpu: 1
+      memory: 2Gi
+      storage: 5Gi
+  tasks:
+  - name: "{{step}}"
+    image: python:3.12-slim
+    files:
+    - localpath: files/compliance/compliance.py
+      path: /opt/compliance/compliance.py
+    - localpath: files/compliance/policy.json
+      path: /opt/compliance/policy.json
+    - localpath: files/rl/aml_common.py
+      path: /opt/compliance/aml_common.py
+    - localpath: files/rl/data_assets.py
+      path: /opt/compliance/data_assets.py
+    environment:
+      AML_SUBSCRIPTION_ID: "{{aml_subscription_id}}"
+      AML_RESOURCE_GROUP: "{{aml_resource_group}}"
+      AML_WORKSPACE: "{{aml_workspace}}"
+      AML_DATASTORE: "{{aml_datastore}}"
+      DEID_LANGUAGE_ENDPOINT: "{{language_endpoint}}"
+      DEID_FACE_ENDPOINT: "{{face_endpoint}}"
+      OSMO_WORKFLOW_ID: "{{workflow_id}}"
+    command: ["bash", "-c"]
+    args:
+    - |
+      set -euo pipefail
+      pip install --quiet --no-cache-dir azure-ai-ml==1.35.2 azure-identity==1.27.0 azure-storage-blob==12.27.1 \
+        numpy requests pillow 2>&1 | grep -v -i "warning\|notice" || true
+      cd /opt/compliance
+{% if step == "seed" %}
+      python compliance.py seed-sample --name "{{asset_name}}" --version "{{version}}" --residency "{{residency}}"
+{% elif step == "check" %}
+      python compliance.py check --asset "{{asset}}" --pool "{{target_pool}}" --out {{output}}
+{% elif step == "deid" %}
+      python compliance.py deid --asset "{{asset}}" --out-version "{{version}}" --out {{output}}
+{% elif step == "export" %}
+      python compliance.py export-sample --source "{{asset}}" --deidentified "{{deidentified}}"
+{% elif step == "blur" %}
+      python compliance.py blur-url {% for u in urls.split() %}--url "{{u}}" {% endfor %}
+{% elif step == "consume" %}
+      python compliance.py consume --asset "{{asset}}" --pool "{{target_pool}}" --run-id "{{run_id}}" --publish --out {{output}}
+{% endif %}
+
+default-values:
+  step: check
+  aml_subscription_id: ""
+  aml_resource_group: ""
+  aml_workspace: ""
+  aml_datastore: robotics_data
+  asset_name: external-robot-recordings
+  asset: external-robot-recordings
+  version: ""
+  residency: azure-westus3   # where restricted data may be processed (production: the Azure region where the data originates)
+  target_pool: default
+  run_id: ""
+  language_endpoint: ""
+  face_endpoint: ""
+  deidentified: ""         # step=export: the de-identified version to compare with <asset>
+  urls: ""                 # step=blur: space-separated public image URLs
+  platform: ""             # e.g. t4: run on the Azure pool's GPU nodes when the CPU nodes are busy

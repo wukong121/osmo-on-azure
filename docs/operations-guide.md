@@ -207,6 +207,9 @@ AzureML 存储和数据湖只走私网，从 VNet 外无法在 Studio 里预览�
 | 工作流长时间停在 `PENDING` | 节点正在扩容、在拉镜像，或 Spot 容量不足 | 用 `osmo workflow events <id>` 和 `kubectl get events -n osmo-workflows` 排查 |
 | `rl-train-validate` 的 register / validate 报 `AuthorizationFailed` 或 403 | `id-osmo` 的 AzureML 角色还没生效，或 `azureml.tf` 没有 apply | 确认 `terraform apply` 已完成；新角色分配可能需要几分钟生效 |
 | `FAILED_EVICTED` 或 `FAILED_BACKEND_ERROR`（事件中有 `preempt`） | Spot 节点被回收 | 执行 `osmo workflow restart <id>` 重跑 |
+| 任务显示 `RESCHEDULED`，同一任务出现 Retry 1、Retry 2 | 任务声明了 `exitActions: RESCHEDULE`（例如带检查点的训练），被驱逐、抢占或节点丢失后由 OSMO 自动重调度（上限为服务配置 `workflow.max_retry_per_task`，PoC 为 3） | 正常现象；`osmo workflow query <id> --verbose` 查看每次尝试。训练任务会从最新检查点续训，见 [hybrid-robot-pipeline.md](hybrid-robot-pipeline.md) 第 7.2 节 |
+| 训练工作流重试用尽后失败 | 中断次数超过 `max_retry_per_task` | `TRAIN_RESUME=<检查点 id> deploy/scripts/08-legged-sim2sim.sh train` 从同一检查点位置继续（检查点 id 见提交日志中的 `Checkpoints:`） |
+| `10-compliance.sh run` 退出码 3，提示 `DENIED` | 合规策略不允许该数据在目标资源池上处理（例如受限数据派发到外部资源池） | 预期行为；在 Azure 上运行，或先 `10-compliance.sh deid` 生成脱敏版本，见 [compliance-aware-scheduling.md](compliance-aware-scheduling.md) |
 | 产物上传失败（Blob 403 或 SAS 过期） | SAS 轮换器失败超过 7 天 | `kubectl get cronjob,jobs -n osmo`；手动触发一次：`kubectl create job --from=cronjob/osmo-sas-rotator sas-manual -n osmo` |
 | `osmo` 命令报 `127.0.0.1:9000 Connection refused` | CLI 最后一次登录的是 port-forward 地址，而 port-forward 已经结束（例如没有配置公网域名时，`03`/`04` 脚本会临时开 port-forward；配置了域名后，脚本会自动改用域名） | 用公网域名重新登录（见第 2 节） |
 | 浏览器登录后页面空白，或显示 “unable to load”（403） | 该用户在 Keycloak 中不属于 `osmo-users` / `osmo-admins` 组 | 在 Keycloak 控制台把用户加入相应的组，然后让用户退出并重新登录 |

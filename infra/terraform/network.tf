@@ -97,6 +97,8 @@ locals {
     aml_nb  = "privatelink.notebooks.azure.net"
     # 容器镜像仓库
     acr = "privatelink.azurecr.io"
+    # Azure AI 服务（脱敏：Language、Face）
+    cognitive = "privatelink.cognitiveservices.azure.com"
   }
 }
 

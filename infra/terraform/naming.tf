@@ -75,6 +75,8 @@ locals {
     pgsql           = "pgsql-${local.base_name}-${local.unique_suffix}"
     amr             = "amr-${local.base_name}-${local.unique_suffix}"
     acr             = "cr${local.base_name_compact}${local.unique_suffix}"
+    ai_language     = "lang-${local.base_name}-${local.unique_suffix}"
+    ai_face         = "face-${local.base_name}-${local.unique_suffix}"
 
     # 私有终结点（pep）及其网卡（nic）
     pep_kv            = "pep-${local.base_name}-kv"
@@ -95,6 +97,10 @@ locals {
     nic_pep_data_dfs  = "nic-pep-${local.base_name}-dl-dfs"
     pep_acr           = "pep-${local.base_name}-acr"
     nic_pep_acr       = "nic-pep-${local.base_name}-acr"
+    pep_ai_language   = "pep-${local.base_name}-lang"
+    nic_pep_ai_lang   = "nic-pep-${local.base_name}-lang"
+    pep_ai_face       = "pep-${local.base_name}-face"
+    nic_pep_ai_face   = "nic-pep-${local.base_name}-face"
 
     # 监控
     log_analytics          = "log-${local.base_name}"

@@ -141,8 +141,13 @@ resource "azurerm_linux_virtual_machine" "ext" {
   }
 
   lifecycle {
-    # Set by subscription policy (patch orchestration)
-    ignore_changes = [bypass_platform_safety_checks_on_user_schedule_enabled]
+    # Managed outside Terraform in policy-governed subscriptions: patch orchestration sets the
+    # first; the OS disk SKU can be changed (e.g. Premium -> Standard) by cost policies, and a
+    # disk SKU change would otherwise force replacing the VM (and the external cluster on it)
+    ignore_changes = [
+      bypass_platform_safety_checks_on_user_schedule_enabled,
+      os_disk[0].storage_account_type,
+    ]
   }
 }
 

@@ -23,6 +23,7 @@ _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网
 | 公网入口（Traefik） | 固定公网 IP `pip-<base>-ingress`，以及 `snet-aks` 上的 NSG `nsg-<base>-aks` | 只允许来自 Internet、访问入口 IP 80/443 端口的流量。Traefik 绑定到这个 IP（见 deploy/README.zh-CN.md 第 5 步） |
 | AzureML 工作区（`azureml.tf`） | 公网端点（Entra ID + RBAC 保护，由 `aml_public_network_access_enabled` 控制，默认开启，便于在浏览器里使用 Studio），另有私有终结点 | Basic SKU，系统分配标识，默认存储用 Identity 访问（不用 Shared Key）。作为实验（MLflow）、模型和数据资产的记录系统。**不安装** AzureML 的 AKS 扩展，执行仍由 OSMO 负责 |
 | 容器镜像仓库 ACR（`acr.tf`，`acr_enabled`，默认开启） | 私有终结点；启用外部后端时另开放公网端点，只放行外部出口 IP | Premium（私有终结点需要），不启用管理员账号。AKS kubelet 身份有 AcrPull；OSMO 工作负载身份有 AcrPush，镜像由 OSMO 任务在集群内构建并推送（`deploy/workflows/build-image.yaml`）。存放预构建的仿真镜像，如 Gazebo（ROS 2）镜像 |
+| 数据脱敏用的 Azure AI 服务（`ai-services.tf`，`deid_enabled`，默认开启） | 私有终结点（`privatelink.cognitiveservices.azure.com`），关闭公网访问 | Azure AI Language（`TextAnalytics`，SKU `S`）用于个人信息识别，Azure AI Face（S0）只做人脸检测；关闭本地密钥，OSMO 工作负载身份有 `Cognitive Services User`。只有 Azure 资源池上的作业能访问，见 `docs/compliance-aware-scheduling.md` |
 | 外部算力模拟（`external.tf`，`external_backends_enabled`，默认关闭） | k3s 虚拟机，独立资源组、VNet 和区域（`external_location`，默认 Southeast Asia）；没有任何入站规则（运维用 `az vm run-command`） | 模拟其他云的集群。把外部出口 IP（`external_extra_cidrs` + 这台虚拟机）加入 ACR 白名单和存储网关白名单（输出 `external_access_cidrs`），并为每个外部 OIDC 签发方（`external_oidc_issuers`）在 OSMO 身份上建一条联合凭据。存储账号保持仅私网 |
 | AzureML 默认存储 / 机器人数据湖（ADLS Gen2） | 仅私网（私有终结点：blob + file / blob + dfs） | 禁用 Shared Key。数据湖模拟客户的机器人数据存储，注册为 AzureML 数据存储 `robotics_data`（Identity 访问） |
 
@@ -124,6 +125,7 @@ kubectl get nodes
 | `key_vault_name` / `key_vault_uri` | 私网 Key Vault，供后续接入 Key Vault CSI |
 | `aml_workspace_name` / `aml_workspace_id` | AzureML 工作区，`deploy/scripts/07-azureml-loop.sh` 使用 |
 | `acr_name` / `acr_login_server` | 私有 ACR，`deploy/scripts/08-legged-sim2sim.sh`（构建和使用 Gazebo 镜像）和 `02-osmo-service.sh`（跳过 OSMO 对该仓库的提交时校验）使用 |
+| `deid_language_endpoint` / `deid_face_endpoint` | 数据脱敏用的 Azure AI 服务终结点，`deploy/scripts/10-compliance.sh deid` 使用 |
 | `data_lake_account_name` / `data_lake_container_name` / `data_lake_datastore_name` | 机器人数据湖及其 AzureML 数据存储 |
 
 ## 注意事项

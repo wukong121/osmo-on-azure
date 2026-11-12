@@ -104,6 +104,12 @@ def register_trained(a: argparse.Namespace) -> None:
     tags = {**workflow_tags(), "stage": "training", "source": "trained", "rl_type": "isaaclab",
             "robot": a.robot_type, "task": a.task, "source_repo": a.source_repo, "source_commit": commit,
             "trainer": "isaaclab-2.1 (isaac sim 4.5) + rsl_rl", "compute_pool": a.pool}
+    meta_file = run_dir / "train_meta.json"  # written by checkpoints.py merge (checkpointed training)
+    if meta_file.exists():
+        meta = json.loads(meta_file.read_text())
+        tags |= {"train_segments": str(meta["segments"]), "train_resumes": str(meta["resumes"])}
+        if meta["resumes"]:
+            tags["train_resumed_at"] = ",".join(str(s["first_checkpoint"]) for s in meta["segment_runs"][1:])
     with mlflow.start_run(run_name=f"train-{a.robot_type}-{run_dir.name}", tags=tags) as run:
         acc = EventAccumulator(str(run_dir), size_guidance={"scalars": 0})
         acc.Reload()

@@ -18,9 +18,10 @@ _Edges: green = private (VNet / Private Link) · orange dashed = public entry (A
 | [docs/operations-guide.md](docs/operations-guide.md) (Chinese) | Operations guide: resume the environment, log in, view workflow history and logs, check resources, cost control, troubleshooting |
 | [docs/azureml-loop.md](docs/azureml-loop.md) (Chinese) | OSMO + AzureML closed loop: data lake → Isaac Lab training on T4 → MLflow tracking and model registry → sim2sim validation in MuJoCo and Gazebo |
 | [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) (Chinese) | Hybrid robot training and sim2sim pipeline: one OSMO control plane in Azure schedules AKS, another cloud and on-prem GPU; training on-prem, validation in MuJoCo and Gazebo (vendor ROS 2 stack) across pools, results and gating in AzureML |
+| [docs/compliance-aware-scheduling.md](docs/compliance-aware-scheduling.md) (Chinese) | Compliance-aware scheduling: a data asset's classification decides which pools may process it; restricted data stays in Azure and is de-identified there with Azure AI Language and Azure AI Face before it may go to other pools; returned results carry a traceable manifest; Microsoft Purview as the to-be governance hub |
 | [docs/private-storage-security.md](docs/private-storage-security.md) (Chinese) | Private storage design for multi-cloud + on-prem jobs: storage gateway, federated identity, no keys, mapped to security best practices |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) (Chinese) | Feasibility of running Isaac Lab / Isaac Sim / MuJoCo / Gazebo on T4 GPUs |
-| [docs/images/](docs/images/) | Azure architecture (with external compute), OSMO + AzureML closed-loop sequence, hybrid training and validation sequence, OSMO deployment architecture, OSMO workflow sequence |
+| [docs/images/](docs/images/) | Azure architecture (with external compute), OSMO + AzureML closed-loop sequence, hybrid training and validation sequence, compliance-aware scheduling sequence, OSMO deployment architecture, OSMO workflow sequence |
 | [infra/terraform/](infra/terraform/README.md) | Azure infrastructure: AKS (system, CPU and T4 Spot GPU pools), private data services, static ingress IP, AzureML workspace and robotics data lake |
 | [deploy/](deploy/README.md) | OSMO 6.3.1 deployment (GPU Operator, KAI, OSMO service, backend operator, Traefik, Keycloak), acceptance checks and simulation samples |
 
@@ -53,6 +54,10 @@ _Edges: green = private (VNet / Private Link) · orange dashed = public entry (A
   - External Kubernetes clusters (simulated: k3s in another region and network; k3s on an H100 server) join OSMO as pools. They only make outbound HTTPS connections: no inbound ports, no VPN or peering.
   - Storage stays private-only. External jobs reach it through an SNI-passthrough storage gateway on the public entry (TLS end to end, egress-IP allow-list) and authenticate with the OSMO managed identity through workload identity federation, with no keys.
   - Pipeline: Isaac Lab training on the on-prem H100 → AzureML model registry → sim2sim shards spread over three pools → results in the Azure data lake → gate and promotion in AzureML.
+  - Long training runs use OSMO task checkpoints: the training folder is uploaded to Blob every 10 minutes, and an evicted or preempted task is rescheduled automatically and resumes from the latest checkpoint (about 50 s from eviction to training again in the PoC).
+- **Compliance-aware scheduling** ([docs/compliance-aware-scheduling.md](docs/compliance-aware-scheduling.md)):
+  - Data asset tags (`restricted` / `deidentified` / `public`) decide which pools may process the data; checks run before dispatch (in Azure) and again inside the job, fail closed.
+  - De-identification runs on Azure with Azure AI Language (PII detection) and Azure AI Face (face detection only), reached through private endpoints with Workload Identity; the result is a new data asset version linked to its source.
 - **Legged robot sim2sim at scale** ([docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md)):
   - Replaces manual, joystick-driven sim2sim checks: two pretrained point-foot biped policies run through 1000–1200 MuJoCo scenarios (velocity commands × friction × payload × push × latency) in 10 parallel OSMO tasks.
   - A second simulator runs the vendor's own ROS 2 deployment stack (Gazebo Classic + ros2_control + C++ RL controller) on a scenario subset, from an image built in the cluster and stored in a private ACR; a model must pass in both simulators.

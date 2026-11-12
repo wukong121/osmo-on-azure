@@ -69,6 +69,10 @@
 - 每个模型版本记录：训练所在的资源池和 OSMO 工作流 ID、源代码 commit、所用的场景数据版本、每个仿真器的验证结果。混合运行的分片结果按 `sim2sim-runs/<run_id>/<资源池>/` 写入数据湖，能看到哪一部分结果来自哪里。
 - 入口（Traefik）的访问日志记录来源 IP；AKS 接入 Container Insights。
 
+### 3.5 数据分级：决定数据可以在哪里被处理
+
+外部算力读取数据，本身就是数据跨境。[合规感知调度](compliance-aware-scheduling.md) 按数据资产的合规级别（`restricted` / `deidentified` / `public`）决定作业可以派发到哪些资源池：受限数据只在 Azure 上处理；在 Azure 侧用 Azure AI Language（个人信息识别）和 Azure AI Face（人脸检测）脱敏后，才能派发到外部资源池；外部作业回传的结果附带清单（输入数据版本、文件哈希、执行位置）。Azure AI 服务同样只走私有终结点、关闭本地密钥，外部资源池无法调用。
+
 ## 4. 为什么多云 + 本地场景下仍然可控
 
 多云混合的难点在于“访问方不在自己的网络里”。本方案把复杂度收敛到三个可以集中管理的清单上，全部在 Azure 一侧：
@@ -84,13 +88,13 @@
 | 项 | PoC 现状 | 生产建议 |
 |---|---|---|
 | 存储网关 | AKS 内的 Traefik TCP 透传 | 托管服务：**Azure Front Door Premium + Private Link 源站**（WAF、DDoS 防护、按地域 / IP 规则），或 Application Gateway；跨境大流量可用 ExpressRoute / 云厂商互联 + VPN |
-| 身份粒度 | 所有集群共用一个托管身份 | **每个外部集群一个托管身份**，各自只授予需要的容器或路径权限（例如只能写自己的结果目录），撤销互不影响 |
+| 身份粒度 | 所有集群共用一个托管身份 | **每个外部集群一个托管身份**，各自只授予需要的容器或路径权限（例如只能读已脱敏数据、只能写自己的结果目录），撤销互不影响。这也让合规感知调度的策略在身份层面不可绕过 |
 | 数据范围 | 一个数据湖容器 | 按项目 / 数据级别拆分容器；结果目录启用不可变存储（WORM）和版本控制，防篡改、可回溯 |
-| 威胁检测 | 未启用 | Microsoft Defender for Storage（异常访问、恶意文件）、Defender for Containers |
+| 威胁检测 | PoC 订阅已由策略统一开启 Defender for Storage（含上传时恶意软件扫描、敏感数据发现）、Defender for Containers、Defender CSPM | 同上；把敏感数据发现作为“已脱敏数据中不应再出现敏感信息”的第二道检查，告警接入 Microsoft Sentinel |
 | 日志 | 入口访问日志、Container Insights | 存储、Key Vault、ACR 的诊断日志接入 Log Analytics / Microsoft Sentinel；告警非白名单来源的连接尝试 |
 | 加密密钥 | 平台管理密钥 | 需要时启用客户管理密钥（CMK）和双重加密 |
 | 作业产物凭据 | 7 天用户委托 SAS（OSMO 6.3.1 的限制） | 升级 OSMO 6.4 后改为纯托管身份 |
-| 合规 | 数据可以出境（项目前提） | 跨境传输的范围和类型由客户按所在地法规评估；建议只把指标、模型和验证结果集中到 Azure，原始数据按需保留在本地 |
+| 合规 | 合规感知调度：按数据级别限定资源池，Azure 侧脱敏，回传结果可追溯（见 [合规感知调度](compliance-aware-scheduling.md)） | 跨境传输的范围和类型由客户按所在地法规评估；数据分级以 Microsoft Purview 敏感度标签为准，血缘写入 Purview；原始数据按需保留在数据所在地 |
 
 ## 6. 相关文件
 
@@ -101,3 +105,4 @@
 | 外部集群（k3s）安装 | `deploy/scripts/external/k3s-node.sh` |
 | 作业产物 SAS 轮换 | `deploy/manifests/workflow-data-sas-rotator.yaml` |
 | 端到端验证（联合身份、私有数据湖、产物上传） | `deploy/workflows/external-smoke.yaml` |
+| 合规感知调度、Azure 侧脱敏（Azure AI Language / Face） | `deploy/workflows/compliance.yaml`、`deploy/scripts/10-compliance.sh`、`infra/terraform/ai-services.tf` |

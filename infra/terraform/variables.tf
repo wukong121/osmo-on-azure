@@ -179,6 +179,12 @@ variable "cpu_node_max_count" {
   default     = 3
 }
 
+variable "deid_enabled" {
+  description = "是否创建数据脱敏用的 Azure AI 服务（Language：文本个人信息识别；Face：人脸检测），仅私网、仅 Entra ID 访问"
+  type        = bool
+  default     = true
+}
+
 variable "acr_enabled" {
   description = "是否创建私有 Azure Container Registry（Premium + 私有终结点），用于预构建的仿真镜像"
   type        = bool

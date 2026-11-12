@@ -103,6 +103,9 @@ services:
       # Workflow pods reach the control plane through the in-cluster gateway
       service_base_url: http://osmo-gateway.osmo.svc.cluster.local
     workflow:
+      # Allow RESCHEDULE exit actions (and preemption reschedules) to retry a task; the OSMO
+      # default is 0 (never retry). legged-train.yaml uses it to resume training from checkpoints.
+      max_retry_per_task: 3
       backend_images:
         init: nvcr.io/nvidia/osmo/init-container:6.3.1
         client: nvcr.io/nvidia/osmo/client:6.3.1

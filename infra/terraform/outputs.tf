@@ -146,3 +146,11 @@ output "external_access_cidrs" {
   description = "外部集群出口 IP（ACR 白名单、存储网关白名单）"
   value       = local.ext_cidrs
 }
+
+output "deid_language_endpoint" {
+  value = var.deid_enabled ? azurerm_cognitive_account.deid["language"].endpoint : ""
+}
+
+output "deid_face_endpoint" {
+  value = var.deid_enabled ? azurerm_cognitive_account.deid["face"].endpoint : ""
+}

@@ -1,0 +1,25 @@
+{
+  "_doc": "Compliance-aware scheduling policy (deploy/workflows/files/compliance/compliance.py). A data asset's tags decide which OSMO pools may process it: 'classification' (restricted | deidentified | public) and, for restricted data, 'residency' (comma-separated jurisdictions where the data may be processed). Unknown classifications and unregistered pools are denied (fail closed).",
+  "pools": {
+    "default": {"provider": "azure", "jurisdiction": "azure-westus3", "description": "Azure AKS"},
+    "ext-sg": {"provider": "external", "jurisdiction": "other-cloud", "description": "Other public cloud (simulated)"},
+    "onprem-h100": {"provider": "external", "jurisdiction": "on-prem", "description": "On-premises data center (simulated)"}
+  },
+  "classifications": {
+    "restricted": {
+      "allowed_providers": ["azure"],
+      "require_residency_match": true,
+      "description": "Contains personal data or is licensed for specific locations only: processed only on Azure pools in the listed residency"
+    },
+    "deidentified": {
+      "allowed_providers": ["azure", "external"],
+      "require_residency_match": false,
+      "description": "De-identified on Azure (derived_from records the source version): any registered pool"
+    },
+    "public": {
+      "allowed_providers": ["azure", "external"],
+      "require_residency_match": false,
+      "description": "Public or synthetic data (simulation scenarios, open-source models): any registered pool"
+    }
+  }
+}

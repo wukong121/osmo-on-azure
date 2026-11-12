@@ -8,6 +8,12 @@
 #             sim2sim_validation=pending). params.yaml (deployment interface) comes from
 #             <policy_repo>/<policy_path>, like the imported pretrained policies.
 #
+# checkpoint_url=azure://<account>/<container>/<path>: OSMO task checkpoints. The train task uploads
+# its rsl_rl log folder there every checkpoint_frequency; when it is rescheduled (node loss, eviction,
+# preemption, killed trainer; needs workflow.max_retry_per_task > 0 in the service config) or the
+# workflow is resubmitted with the same URL, it resumes from the newest checkpoint
+# (files/legged/checkpoints.py), and registration gets the TensorBoard curves of every segment.
+#
 # from_workflow=<id>: skip training and register the train task output of that earlier workflow
 # (e.g. when training succeeded but registration failed).
 #
@@ -16,7 +22,7 @@
 workflow:
   name: legged-train
   timeout:
-    exec_timeout: 6h
+    exec_timeout: 12h
     queue_timeout: 60m
   resources:
     gpu:
@@ -31,12 +37,47 @@ workflow:
       storage: 5Gi
   tasks:
 {% if not from_workflow %}
+{% if checkpoint_url %}
+  # Creates the checkpoint location (OSMO URL inputs must exist) and records what it belongs to;
+  # a resubmission with the same checkpoint_url adds a marker without touching the checkpoints.
+  - name: prepare
+    image: python:3.12-slim
+    resource: cpu2
+    command: ["bash", "-c"]
+    args:
+    - |
+      printf '{"workflow": "{{workflow_id}}", "task": "{{task}}", "max_iterations": {{max_iterations}}}\n' \
+        > "{{output}}/submitted-{{workflow_id}}.json"
+    outputs:
+    - url: "{{checkpoint_url}}"
+
+{% endif %}
   - name: train
     image: nvcr.io/nvidia/isaac-lab:2.1.0
     resource: gpu
     environment:
       ACCEPT_EULA: "Y"
       PRIVACY_CONSENT: "Y"
+    files:
+    - localpath: files/legged/checkpoints.py
+      path: /opt/legged/checkpoints.py
+{% if checkpoint_url %}
+    # On every (re)start the task downloads the latest checkpoints; while it runs, OSMO uploads the
+    # rsl_rl log folder (checkpoints, TensorBoard events, params) every checkpoint_frequency and once
+    # more when the task ends. Node loss / eviction / preemption and a killed trainer reschedule the
+    # task (up to the service's max_retry_per_task), which resumes from the last uploaded checkpoint.
+    inputs:
+    - task: prepare
+    - url: "{{checkpoint_url}}"
+    checkpoint:
+    - path: /tmp/train/logs/rsl_rl
+      url: "{{checkpoint_url}}"
+      frequency: "{{checkpoint_frequency}}"
+      regex: .*(model_[0-9]+\.pt|events\.out\.tfevents\..*|\.yaml|\.pkl)$
+    exitActions:
+      COMPLETE: "0"
+      RESCHEDULE: "137,3001-3006"
+{% endif %}
     command: ["bash", "-c"]
     args:
     - |
@@ -50,11 +91,28 @@ workflow:
       $PY -m pip install -q toml >/dev/null 2>&1
       $PY -m pip install -q --no-build-isolation -e exts/bipedal_locomotion -e rsl_rl
       export PYTHONPATH=/tmp/train/rsl_rl:${PYTHONPATH:-}
-      $PY scripts/rsl_rl/train.py --task "{{task}}" --num_envs {{num_envs}} --headless \
-        --max_iterations {{max_iterations}} 2>&1 | grep -E --line-buffered "Learning iteration|Mean reward|Mean episode length|Iteration time|Traceback|Error" || true
-      RUN_DIR=$(ls -td logs/rsl_rl/*/*/ | head -1); RUN_DIR=${RUN_DIR%/}
-      test -n "$(ls "$RUN_DIR"/model_*.pt 2>/dev/null)" || { echo "no checkpoint in $RUN_DIR"; exit 1; }
-      CKPT=$(ls -v "$RUN_DIR"/model_*.pt | tail -1)
+      LOGS=/tmp/train/logs/rsl_rl; mkdir -p "$LOGS"
+{% if checkpoint_url %}
+      # Earlier attempts' checkpoints (OSMO keeps the uploaded folder name: rsl_rl/<experiment>/<run>/)
+      [ -d "{{input:1}}/rsl_rl" ] && cp -r "{{input:1}}/rsl_rl/." "$LOGS/"
+{% endif %}
+      read -r DONE LAST <<< "$($PY /opt/legged/checkpoints.py latest "$LOGS" | tail -1)"
+      REMAIN=$(( {{max_iterations}} - DONE ))
+      RESUME=()
+      if (( DONE > 0 )); then
+        echo "resuming from iteration $DONE ($LAST), $REMAIN iterations to go"
+        RESUME=(--resume True --checkpoint_path "$LAST")
+      else
+        echo "starting from scratch: {{max_iterations}} iterations"
+      fi
+      if (( REMAIN > 0 )); then
+        $PY scripts/rsl_rl/train.py --task "{{task}}" --num_envs {{num_envs}} --headless \
+          --max_iterations "$REMAIN" --save_interval {{save_interval}} "${RESUME[@]}" 2>&1 \
+          | grep -E --line-buffered "Learning iteration|Mean reward|Mean episode length|Iteration time|Loading model|Traceback|Error" || true
+      fi
+      read -r DONE CKPT <<< "$($PY /opt/legged/checkpoints.py latest "$LOGS" | tail -1)"
+      (( DONE >= {{max_iterations}} )) || { echo "training stopped at iteration $DONE"; exit 1; }
+      RUN_DIR=$(dirname "$CKPT")
       echo "exporting $CKPT"
       # play.py writes exported/{policy,encoder}.onnx, then runs an endless playback loop
       $PY scripts/rsl_rl/play.py --task "{{task}}" --num_envs 1 --headless --checkpoint_path "$CKPT" > /tmp/play.log 2>&1 &
@@ -67,7 +125,7 @@ workflow:
       sleep 5; kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true
       test -f "$RUN_DIR/exported/policy.onnx" || { tail -40 /tmp/play.log; exit 1; }
       mkdir -p {{output}}
-      cp -r "$RUN_DIR" {{output}}/run
+      $PY /opt/legged/checkpoints.py merge "$LOGS" {{output}}/run
       git rev-parse HEAD > {{output}}/run/source_commit
       find {{output}} -maxdepth 3 -type f | sort | head -30
 
@@ -117,7 +175,10 @@ default-values:
   robot_type: ""
   task: ""              # Isaac Lab task ID of the training extension
   num_envs: 4096
-  max_iterations: 2000
+  max_iterations: 2000      # the task's default; the PoC's long run uses 15000
+  save_interval: 500
+  checkpoint_url: ""        # azure://<account>/<container>/<path>: enables OSMO checkpoints + resume
+  checkpoint_frequency: 10m
   train_platform: gpu
   pool_label: ""
   from_workflow: ""       # register the train output of an earlier workflow instead of training again

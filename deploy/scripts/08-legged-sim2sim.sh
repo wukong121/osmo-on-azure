@@ -6,7 +6,9 @@
 #     import      register the exported policies as model versions (RL_TYPES, default "isaacgym isaaclab")
 #     train       train a policy on a GPU pool and register it in AzureML (TRAIN_POOL, default
 #                 onprem-h100; TRAIN_PLATFORM, default gpu; e.g. LEGGED_SET="max_iterations=3000";
-#                 TRAIN_FROM_WORKFLOW=<id> only registers the train output of that workflow)
+#                 TRAIN_FROM_WORKFLOW=<id> only registers the train output of that workflow;
+#                 OSMO checkpoints + automatic resume unless TRAIN_CHECKPOINTS=false,
+#                 TRAIN_RESUME=<checkpoint id> continues an earlier run)
 #     image       build the Gazebo (ROS 2) image in the cluster and push it to the private ACR
 #                 (GAZEBO_IMAGE_TAG, default v1)
 #     validate    candidate (+ current production model) on the latest scenario set; promote if better
@@ -15,7 +17,8 @@
 #     campaign    hybrid run across pools: shard ranges per pool in CAMPAIGN, e.g. (default)
 #                 "ext-sg:mujoco=0:5 onprem-h100:mujoco=5:10 default:gazebo=0:8"; each pool publishes
 #                 its shard results to the data lake, then the gate runs in Azure (MODELS as validate,
-#                 or <name>:all to re-validate)
+#                 or <name>:all to re-validate). RUN_ID=<run id> + TOTAL_SHARDS="<mujoco> <gazebo>"
+#                 re-run some pools of an earlier campaign, e.g. CAMPAIGN="default:gazebo=0:8")
 #   Common: DATASET=<name>[:<version>], SHARDS (MuJoCo, default 10), GAZEBO_SHARDS (default 8 when the
 #     ACR exists, 0 = MuJoCo only), GAZEBO_IMAGE_TAG; extra --set values through LEGGED_SET,
 #     e.g. LEGGED_SET="max_fall_rate=0.1" 08-legged-sim2sim.sh validate
@@ -72,8 +75,17 @@ for s in "$@"; do
         [[ -n "${!v:-}" ]] || fatal "$v is not set (see deploy/scripts/legged.env.example)"
       done
       tpool="${TRAIN_POOL:-onprem-h100}"
+      # OSMO task checkpoints in the workflow-data container; TRAIN_RESUME=<id> continues an earlier
+      # run (e.g. after the workflow failed for good), TRAIN_CHECKPOINTS=false turns them off
+      ckpt_url=""
+      if [[ "${TRAIN_CHECKPOINTS:-true}" == true && -z "${TRAIN_FROM_WORKFLOW:-}" ]]; then
+        ckpt_id="${TRAIN_RESUME:-train-$(date -u +%Y%m%d-%H%M%S)}"
+        ckpt_url="azure://${STORAGE_ACCOUNT}/${STORAGE_CONTAINER}/checkpoints/legged-train/${ckpt_id}"
+        info "Checkpoints: $ckpt_url"
+      fi
       info "Training on pool $tpool (platform ${TRAIN_PLATFORM:-gpu})"
-      POOL="$tpool" run_workflow "$WORKFLOWS_DIR/legged-train.yaml" 21600 --set-string "${AML_SET[@]}" \
+      POOL="$tpool" run_workflow "$WORKFLOWS_DIR/legged-train.yaml" 43200 --set-string "${AML_SET[@]}" \
+        checkpoint_url="$ckpt_url" \
         train_repo="$TRAIN_REPO" task="$TRAIN_TASK" robot_type="$ROBOT_TYPE" \
         policy_repo="$POLICY_REPO" policy_path="$POLICY_PATH" train_platform="${TRAIN_PLATFORM:-gpu}" \
         pool_label="$tpool" from_workflow="${TRAIN_FROM_WORKFLOW:-}" "${set_extra[@]}" ;;
@@ -96,7 +108,9 @@ for s in "$@"; do
       # Hybrid run: shard workflows in several pools publish to the data lake; the gate runs in Azure
       models="${MODELS:-pointfoot-policy:1}"; mode="${MODE:-promote}"
       [[ "$models" == *:all ]] && mode=revalidate
-      run_id="run-$(date -u +%Y%m%d-%H%M%S)"
+      # RUN_ID=<run-...> re-runs part of an earlier campaign (e.g. the shards of one pool that failed);
+      # TOTAL_SHARDS="<mujoco> <gazebo>" then gives the full shard counts the gate must find
+      run_id="${RUN_ID:-run-$(date -u +%Y%m%d-%H%M%S)}"
       spec="${CAMPAIGN:-ext-sg:mujoco=0:5 onprem-h100:mujoco=5:10 default:gazebo=0:8}"
       m_total=0; g_total=0
       for part in $spec; do
@@ -107,6 +121,7 @@ for s in "$@"; do
           [[ "$kind" == gazebo ]] && (( to > g_total )) && g_total=$to
         done
       done
+      [[ -n "${TOTAL_SHARDS:-}" ]] && read -r m_total g_total <<< "$TOTAL_SHARDS"
       info "Campaign $run_id: models $models ($mode); MuJoCo shards $m_total, Gazebo shards $g_total; $spec"
       pids=()
       for part in $spec; do

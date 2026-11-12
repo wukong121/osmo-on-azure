@@ -23,10 +23,12 @@ import csv
 import json
 import os
 import platform
+import subprocess
 import time
 from collections import defaultdict
 from pathlib import Path
 
+from episode_metrics import EpisodeResult
 from gazebo_episode import run_episode
 
 FIELDS = ["model", "version", "simulator", "scenario", "split", "group", "friction", "added_mass", "push_force",
@@ -104,7 +106,16 @@ def main() -> None:
             for sc in mine:
                 startups = 0
                 for attempt in range(1, a.max_attempts + 1):
-                    r = run_episode(sc, model, cfg, out / "logs" / f"v{m['version']}-s{sc['id']}-a{attempt}")
+                    try:
+                        r = run_episode(sc, model, cfg, out / "logs" / f"v{m['version']}-s{sc['id']}-a{attempt}")
+                    except (subprocess.TimeoutExpired, RuntimeError) as e:
+                        # The stack itself did not come up (e.g. spawn_entity hangs, controller does
+                        # not start): a startup failure like an early fall, retried and reported
+                        print(f"{m['name']}:{m['version']} scenario {sc['id']} attempt {attempt}: "
+                              f"stack did not start: {str(e)[:300]}", flush=True)
+                        r = EpisodeResult(fell=False, fall_time=None, survival=0.0, lin_vel_rmse=0.0,
+                                          yaw_rate_rmse=0.0, distance=0.0,
+                                          extra={"rtf": 0.0, "valid": False, "startup_failure": True})
                     if not r.extra["startup_failure"]:
                         break
                     startups += 1
