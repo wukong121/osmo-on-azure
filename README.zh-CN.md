@@ -2,13 +2,24 @@
 
 [English](README.md) | 简体中文
 
-在 Azure 上部署 NVIDIA OSMO，为具身智能和机器人团队提供云端仿真作业调度方案。
+在 Azure 上为具身智能和机器人团队提供 GPU 算力平台。仓库包含两套相互独立的方案，可以单独落地，也可以组合使用：
 
-## 架构（PoC 第一阶段）
+| 方案 | 适用场景 | 文档 |
+|---|---|---|
+| **A. OSMO 仿真作业调度**（NVIDIA OSMO on AKS） | 多仿真器（Isaac / MuJoCo / Gazebo）的批量仿真、训练与 sim2sim 验证流水线，跨 Azure、其他云和本地机房统一调度 | 本页下文、[docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) |
+| **B. Azure ML GPU 研发平台**（自有 GPU 虚拟机 + Azure Arc） | 整机 GPU 虚拟机（如 8 卡 H100）直接成为 Azure ML 计算：开发容器、训练、实验跟踪、模型登记，由 coding agent 通过 CLI / MCP / Skill 驱动 | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md)、[PoC 报告](docs/azureml-gpu-poc-report.md) |
+
+## 方案 A 架构：OSMO 仿真作业调度（PoC 第一阶段）
 
 ![OSMO on Azure 架构](docs/images/azure-architecture.png)
 
 _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网入口（AKS API 仅放行管理 IP；Traefik HTTPS 入口对互联网开放，由 OSMO / Keycloak 认证保护） · 灰色 = 经 NAT 出网 · 蓝色点线 = 身份 / 监控。_
+
+## 方案 B 架构：Azure ML GPU 研发平台（自有 GPU 虚拟机）
+
+![Azure ML GPU 研发平台架构](docs/images/azureml-gpu-dev-architecture.png)
+
+_GPU 虚拟机组成 k3s 集群，经 Azure Arc 挂载为 Azure ML 的 Kubernetes 计算，集群只发起出站连接；作业经 VNet 对等互联走私有终结点访问工作区存储、数据湖和 ACR，使用托管身份，不分发密钥；研发和 coding agent 通过 `amlx`（CLI + MCP + Skill）使用平台。连线说明：绿色 = 私网 · 橙色虚线 = 出站连接 · 蓝色点线 = 身份 / DNS。_
 
 ## 文档
 
@@ -22,7 +33,7 @@ _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网
 | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md) | 自有 GPU 虚拟机接入 Azure ML（k3s + Azure Arc）：GPU 开发容器（JupyterLab / VS Code / SSH）、训练作业、实时指标、模型、自定义镜像，由 coding agent 通过 `amlx` CLI、MCP 服务器和 Agent Skill 驱动（[tools/azureml-agent](tools/azureml-agent/README.md)）；演示脚本：[docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md)；PoC 报告：[docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) |
 | [docs/private-storage-security.md](docs/private-storage-security.md) | 多云 + 本地作业的私有存储安全设计：存储网关、联合身份、不使用密钥，对照安全最佳实践 |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) | T4 GPU 运行 Isaac Lab / Isaac Sim / MuJoCo / Gazebo 的可行性评估 |
-| [docs/images/](docs/images/) | Azure 部署架构图（含外部算力）、OSMO + AzureML 闭环时序图、混合云训练与验证时序图、合规感知调度时序图、OSMO 部署架构图、工作流时序图 |
+| [docs/images/](docs/images/) | 方案 A Azure 部署架构图（含外部算力）、方案 B Azure ML GPU 研发平台架构图、OSMO + AzureML 闭环时序图、混合云训练与验证时序图、合规感知调度时序图、OSMO 部署架构图、工作流时序图 |
 | [infra/terraform/](infra/terraform/README.zh-CN.md) | Azure 基础设施：AKS（系统池、CPU 池、T4 Spot GPU 池）、私网数据组件、固定入口 IP、AzureML 工作区和机器人数据湖 |
 | [deploy/](deploy/README.zh-CN.md) | OSMO 6.3.1 部署（GPU Operator、KAI、OSMO service、backend operator、Traefik、Keycloak）、验收检查与仿真示例 |
 

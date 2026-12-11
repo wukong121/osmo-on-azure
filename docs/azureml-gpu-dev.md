@@ -23,6 +23,12 @@
 
 ## 2. 架构
 
+本方案独立于 OSMO 仿真调度方案（[README](../README.zh-CN.md) 中的方案 A），只依赖 Azure ML 工作区及其私网数据组件。
+
+![Azure ML GPU 研发平台架构](images/azureml-gpu-dev-architecture.png)
+
+_下面的流程图是同一架构的逻辑视图。_
+
 ```mermaid
 flowchart LR
   subgraph DEV["开发机"]

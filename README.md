@@ -2,13 +2,24 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Deploy [NVIDIA OSMO](https://github.com/NVIDIA/OSMO) on Azure to give embodied-AI and robotics teams a cloud-based scheduling platform for simulation jobs.
+GPU compute platforms on Azure for embodied-AI and robotics teams. The repo contains two independent solutions that can be adopted separately or together:
 
-## Architecture (PoC phase 1)
+| Solution | When to use | Documents |
+|---|---|---|
+| **A. Simulation job scheduling with OSMO** ([NVIDIA OSMO](https://github.com/NVIDIA/OSMO) on AKS) | Batch simulation, training and sim2sim validation pipelines across simulators (Isaac / MuJoCo / Gazebo), scheduled across Azure, other clouds and on-prem | below, [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) |
+| **B. Azure ML GPU development platform** (self-managed GPU VMs + Azure Arc) | Whole GPU VMs (e.g. 8× H100) become Azure ML compute: dev containers, training, experiment tracking, model registry — driven by coding agents through CLI / MCP / Skill | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md), [PoC report](docs/azureml-gpu-poc-report.md) |
+
+## Solution A architecture: simulation job scheduling with OSMO (PoC phase 1)
 
 ![OSMO on Azure architecture](docs/images/azure-architecture.png)
 
 _Edges: green = private (VNet / Private Link) · orange dashed = public entry (AKS API: admin IPs only; HTTPS ingress via Traefik: internet, OSMO/Keycloak authentication) · grey = outbound via NAT · blue dotted = identity / monitoring._
+
+## Solution B architecture: Azure ML GPU development platform (self-managed GPU VMs)
+
+![Azure ML GPU development platform architecture](docs/images/azureml-gpu-dev-architecture.png)
+
+_The GPU VMs form a k3s cluster attached to Azure ML as Kubernetes compute through Azure Arc; the cluster only makes outbound connections. Jobs reach the workspace storage, data lake and ACR over VNet peering and private endpoints with a managed identity — no keys are handed out. Developers and coding agents use the platform through `amlx` (CLI + MCP + Skill). Edges: green = private · orange dashed = outbound connections · blue dotted = identity / DNS._
 
 ## Documents
 
@@ -22,7 +33,7 @@ _Edges: green = private (VNet / Private Link) · orange dashed = public entry (A
 | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md) (Chinese) | Self-managed GPU VMs attached to Azure ML (k3s + Azure Arc): GPU dev containers (JupyterLab / VS Code / SSH), training jobs, live metrics, models, custom images — driven by coding agents through the `amlx` CLI, MCP server and Agent Skill ([tools/azureml-agent](tools/azureml-agent/README.md)); demo script: [docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md); PoC report: [docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) |
 | [docs/private-storage-security.md](docs/private-storage-security.md) (Chinese) | Private storage design for multi-cloud + on-prem jobs: storage gateway, federated identity, no keys, mapped to security best practices |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) (Chinese) | Feasibility of running Isaac Lab / Isaac Sim / MuJoCo / Gazebo on T4 GPUs |
-| [docs/images/](docs/images/) | Azure architecture (with external compute), OSMO + AzureML closed-loop sequence, hybrid training and validation sequence, compliance-aware scheduling sequence, OSMO deployment architecture, OSMO workflow sequence |
+| [docs/images/](docs/images/) | Solution A Azure architecture (with external compute), solution B Azure ML GPU development platform architecture, OSMO + AzureML closed-loop sequence, hybrid training and validation sequence, compliance-aware scheduling sequence, OSMO deployment architecture, OSMO workflow sequence |
 | [infra/terraform/](infra/terraform/README.md) | Azure infrastructure: AKS (system, CPU and T4 Spot GPU pools), private data services, static ingress IP, AzureML workspace and robotics data lake |
 | [deploy/](deploy/README.md) | OSMO 6.3.1 deployment (GPU Operator, KAI, OSMO service, backend operator, Traefik, Keycloak), acceptance checks and simulation samples |
 

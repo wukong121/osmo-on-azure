@@ -52,6 +52,10 @@
 
 ## 2. 验证环境
 
+![Azure ML GPU 研发平台架构](images/azureml-gpu-dev-architecture.png)
+
+_目标架构：多台 GPU 虚拟机组成一个集群接入；PoC 中为单台 H100 虚拟机。下图为本次验证的逻辑视图。_
+
 ```mermaid
 flowchart LR
   subgraph DEV["研发侧"]
