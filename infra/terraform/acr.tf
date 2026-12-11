@@ -18,6 +18,9 @@ resource "azurerm_container_registry" "main" {
   # 默认仅私网；启用外部计算后端后按 IP 白名单开放（见 external.tf）
   public_network_access_enabled = local.ext_enabled
   network_rule_bypass_option    = "AzureServices"
+  # ACR Tasks stay behind the allow-list: quick builds (az acr build) authenticate with the caller's
+  # token, which the tasks bypass does not cover; images are built in the cluster instead
+  network_rule_bypass_for_tasks_enabled = false
   network_rule_set = [{
     default_action = "Deny"
     ip_rule        = [for c in local.ext_cidrs : { action = "Allow", ip_range = c }]

@@ -381,3 +381,15 @@ variable "log_analytics_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "peered_vnets" {
+  description = "Other Azure VNets (any subscription in the tenant) peered with the PoC VNet and linked to its private DNS zones, e.g. the VNet of a GPU VM attached to Azure ML as Kubernetes compute: { h100 = { id = \"/subscriptions/.../virtualNetworks/...\" } }. Address spaces must not overlap"
+  type        = map(object({ id = string }))
+  default     = {}
+}
+
+variable "ml_users" {
+  description = "ML engineers (Entra object IDs) who use Azure ML from their own machines: AzureML Data Scientist on the workspace, Storage Blob Data Contributor on the workspace storage and the data lake, AcrPush on the registry. { alice = \"<object id>\" }"
+  type        = map(string)
+  default     = {}
+}

@@ -1,0 +1,27 @@
+# Legged-robot locomotion training on the GPU compute (Isaac Lab + rsl_rl).
+#   amlx run -f job.yml --set environment_variables.TRAIN_REPO=<git url> \
+#                       --set environment_variables.TRAIN_TASK=<task id>
+# or the same with `az ml job create -f job.yml --set ...`.
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+display_name: legged-train
+experiment_name: legged-locomotion
+command: bash train.sh
+code: .
+# Isaac Lab + sshd + MLflow (environments/isaaclab-dev, built with `amlx env build`); a plain
+# `image: nvcr.io/nvidia/isaac-lab:2.1.0` also works for batch jobs (no interactive services)
+environment: azureml:isaaclab-dev@latest
+compute: azureml:h100
+resources:
+  instance_type: gpu-1
+environment_variables:
+  TRAIN_REPO: ""
+  TRAIN_TASK: ""
+  MAX_ITERATIONS: "2000"
+  NUM_ENVS: "4096"
+services:
+  # Live TensorBoard while it trains (`amlx dev connect <job>` / studio "Debug and monitor")
+  tensorboard:
+    type: tensor_board
+    log_dir: /tmp/train/logs/rsl_rl
+tags:
+  framework: isaaclab-2.1 + rsl_rl

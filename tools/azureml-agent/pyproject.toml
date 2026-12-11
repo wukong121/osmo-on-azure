@@ -1,0 +1,26 @@
+[project]
+name = "amlx"
+version = "0.1.0"
+description = "Agent-friendly Azure Machine Learning: one CLI and one MCP server for GPU dev containers, training jobs, logs, metrics and models"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "azure-ai-ml>=1.35",
+  "azure-identity>=1.27",
+  "mlflow-skinny>=3.0",
+  "azureml-mlflow>=1.60",
+  "mcp>=2.0",
+  "pyyaml>=6.0",
+]
+
+[project.scripts]
+amlx = "amlx.cli:main"
+amlx-mcp = "amlx.mcp_server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["amlx"]

@@ -150,6 +150,13 @@ resource "azurerm_machine_learning_workspace" "main" {
   }
 
   tags = local.tags
+
+  lifecycle {
+    # 工作区的容器注册表（私有 ACR）由 deploy/scripts/11-azureml-arc-compute.sh workspace-acr 设置：
+    # Azure ML 允许为尚未关联 ACR 的工作区补充关联（只能设置一次），但 provider 把这个字段视为
+    # ForceNew，在 Terraform 里设置会重建工作区
+    ignore_changes = [container_registry_id]
+  }
 }
 
 # 数据湖注册为 AzureML 数据存储（Identity 访问，不保存凭据）

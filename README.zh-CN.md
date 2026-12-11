@@ -19,6 +19,7 @@ _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网
 | [docs/azureml-loop.md](docs/azureml-loop.md) | OSMO + AzureML 闭环：数据湖 → T4 上 Isaac Lab 训练 → MLflow 实验跟踪和模型注册 → MuJoCo 和 Gazebo 中的 sim2sim 验证 |
 | [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) | 混合云机器人训练与仿真验证流水线：Azure 上的一个 OSMO 控制面调度 AKS、其他云和本地 GPU；本地训练，MuJoCo 与 Gazebo（厂商 ROS 2 部署栈）验证分散到多个资源池，结果和门禁集中在 AzureML |
 | [docs/compliance-aware-scheduling.md](docs/compliance-aware-scheduling.md) | 合规感知调度：数据资产的合规级别决定可以在哪些资源池上处理；受限数据只在 Azure 上处理，用 Azure AI Language 和 Azure AI Face 脱敏后才能派发到其他资源池；回传结果附带可追溯清单；Microsoft Purview 作为后续的数据治理中枢 |
+| [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md) | 自有 GPU 虚拟机接入 Azure ML（k3s + Azure Arc）：GPU 开发容器（JupyterLab / VS Code / SSH）、训练作业、实时指标、模型、自定义镜像，由 coding agent 通过 `amlx` CLI、MCP 服务器和 Agent Skill 驱动（[tools/azureml-agent](tools/azureml-agent/README.md)）；演示脚本：[docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md)；PoC 报告：[docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) |
 | [docs/private-storage-security.md](docs/private-storage-security.md) | 多云 + 本地作业的私有存储安全设计：存储网关、联合身份、不使用密钥，对照安全最佳实践 |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) | T4 GPU 运行 Isaac Lab / Isaac Sim / MuJoCo / Gazebo 的可行性评估 |
 | [docs/images/](docs/images/) | Azure 部署架构图（含外部算力）、OSMO + AzureML 闭环时序图、混合云训练与验证时序图、合规感知调度时序图、OSMO 部署架构图、工作流时序图 |
@@ -62,4 +63,7 @@ _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网
   - 替代手柄驱动的手工 sim2sim：两套点足双足机器人预训练策略在 MuJoCo 中跑 1000–1200 个场景（速度指令 × 摩擦 × 负载 × 推力 × 延迟），切成 10 个 OSMO 任务并行。
   - 第二个仿真器直接运行厂商自己的 ROS 2 部署栈（Gazebo Classic + ros2_control + C++ RL 控制器），跑一个场景子集；镜像在集群内构建，存放在私有 ACR；模型必须在两个仿真器中都通过。
   - 按摔倒率和速度跟踪做门禁，决定哪个版本晋级 `stage=production`（冠军 / 挑战者）；场景集升级后对所有已注册模型重新验证。
+- **自有 GPU 虚拟机接入 Azure ML，面向 agent 的研发体验**（[docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md)）：
+  - GPU 虚拟机通过 k3s + Azure Arc 挂载为 Azure ML 的 Kubernetes 计算，所在 VNet 与工作区的私有终结点对等互联。
+  - `amlx`（CLI + MCP 服务器 + Agent Skill）让 Codex、Cursor、GitHub Copilot、Claude Code 能开 GPU 开发容器、提交训练、读取实时指标和日志、登记模型、构建自定义镜像。
 - **已知限制**：见 [deploy/README.zh-CN.md](deploy/README.zh-CN.md#已知限制第一阶段)。例如，在 OSMO 6.4 发布之前，workflow-data 需要依赖 SAS 轮换器这一变通方案；订阅每晚会自动停机。

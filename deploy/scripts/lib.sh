@@ -141,3 +141,37 @@ run_workflow() {
   warn "$wf did not finish within ${timeout}s (last status: $status)"
   return 1
 }
+
+# Storage private endpoints: "<fqdn> <private ip>" for every blob / dfs endpoint in the resource group
+storage_endpoints() {
+  local nic
+  for nic in $(az network private-endpoint list -g "$RG" --query "[].networkInterfaces[0].id" -o tsv); do
+    az network nic show --ids "$nic" \
+      --query "ipConfigurations[].[privateLinkConnectionProperties.fqdns[0], privateIPAddress]" -o tsv
+  done | awk '$1 ~ /\.(blob|dfs)\.core\.windows\.net$/'
+}
+
+# Make the private storage endpoints of the resource group resolve to the storage gateway (public
+# ingress IP, SNI passthrough, egress-IP allow-list) inside a k3s cluster outside Azure's network.
+# k3s CoreDNS imports coredns-custom *.server as extra server blocks (the main block already uses the
+# hosts plugin, which may appear only once). Usage: storage_dns_to_gateway <gateway-ip> kubectl args...
+storage_dns_to_gateway() {
+  local gw="$1"; shift
+  local hosts="" fqdn
+  while read -r fqdn _; do hosts+="        ${gw} ${fqdn}"$'\n'; done < <(storage_endpoints)
+  [[ -n "$hosts" ]] || fatal "no storage private endpoints found in $RG"
+  "$@" apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: coredns-custom, namespace: kube-system}
+data:
+  osmo-storage.server: |
+    blob.core.windows.net:53 dfs.core.windows.net:53 {
+      hosts {
+${hosts}        fallthrough
+      }
+      forward . /etc/resolv.conf
+    }
+YAML
+  "$@" rollout restart deploy/coredns -n kube-system >/dev/null
+}

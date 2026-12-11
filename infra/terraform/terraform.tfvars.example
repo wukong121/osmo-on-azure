@@ -22,3 +22,11 @@ admin_ip_cidrs = ["203.0.113.10/32"]
 # gpu_node_max_count = 2
 # 配额未到位时可先关闭 GPU 节点池，只部署控制面和数据组件
 # gpu_node_pool_enabled = false
+
+# Optional: VNets of self-managed GPU VMs attached to Azure ML (peering + private DNS links)
+# peered_vnets = {
+#   gpu1 = { id = "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>" }
+# }
+
+# Optional: ML engineers who use Azure ML from their machines (Entra object IDs)
+# ml_users = { alice = "<object id>" }
