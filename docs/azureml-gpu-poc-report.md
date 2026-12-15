@@ -1,14 +1,6 @@
 # Azure ML GPU 研发平台 PoC 验证报告
 
-> **结论**：一台自管的 H100 GPU 虚拟机经 **k3s + Azure Arc** 接入 Azure Machine Learning 后，算法工程师获得了与常见机器学习平台一致的研发体验：**GPU 开发容器（JupyterLab / VS Code / SSH）→ 自定义镜像 → 挂载数据集 → 提交训练 → 实时曲线 → 排查失败 → 登记模型**。整个流程已跑通，并且**每一步都可以由 coding agent 完成**。
->
-> Agent 是一等公民，**平台在 Azure ML 上**：
->
-> - 同一套能力有三种入口：`amlx` CLI、`amlx-mcp`（15 个 MCP 工具）、Agent Skill。Codex、Cursor、GitHub Copilot、Claude Code 都能直接使用，输出是结构化 JSON。
-> - Agent 操作的都是**标准的 Azure ML 对象**：作业、交互式作业、MLflow 指标、模型版本、环境、数据资产。团队成员、Studio、`az ml` 看到的是同一份记录。
-> - 训练期间就能读到实时曲线，失败作业能直接拿到根因日志，模型登记后自动关联来源作业。
->
-> 所以研发不需要登录 GPU 机器、不需要翻界面，用自然语言就能完成“调试 → 训练 → 判断收敛 → 留存模型”的闭环。
+> **结论**：自管的 H100 GPU 虚拟机经 k3s + Azure Arc 接入 Azure Machine Learning，PoC 跑通了 **GPU 开发容器（JupyterLab / VS Code / SSH）、自定义镜像、数据集挂载、训练提交与实时曲线、失败排查、模型登记**。以上操作都可以由 Codex、Cursor、GitHub Copilot 等 coding agent 通过 CLI / MCP / Skill 完成。
 
 - 验证日期：2026-12-10
 - 验证对象：单卡 H100 虚拟机（`Standard_NC40ads_H100_v5`，H100 NVL 94 GB），训练任务为点足双足机器人的运动策略（Isaac Lab 2.1 + rsl_rl）
