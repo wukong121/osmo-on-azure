@@ -13,7 +13,7 @@
 - 验证日期：2026-12-10
 - 验证对象：单卡 H100 虚拟机（`Standard_NC40ads_H100_v5`，H100 NVL 94 GB），训练任务为点足双足机器人的运动策略（Isaac Lab 2.1 + rsl_rl）
 - 文中的命令输出均为真实输出，做了以下脱敏：订阅、租户、资源 ID 与内部主机名隐去；训练仓库地址与任务 ID 以 `<TRAIN_REPO>` / `<TRAIN_TASK>` 代替
-- 截图来自 Azure ML Studio、JupyterLab、VS Code 和 coding agent，已隐去订阅、租户与个人信息；尚未截取的以 `📷` 标注
+- 截图来自 Azure ML Studio、JupyterLab、VS Code 和 coding agent，已隐去订阅、租户与个人信息
 - 主线作业：
 
 | 作业 | 用途 | 结果 |
@@ -121,7 +121,7 @@ flowchart LR
 | A2 | 经 MCP 提交训练、读取指标与日志、登记模型 | ③ | ✅ D4、D6 均经 MCP 完成 |
 | A3 | CLI 与 MCP 输出一致（结构化 JSON） | ③ | ✅ |
 | A4 | Agent Skill 符合 Agent Skills 开放标准，Codex / Cursor / Copilot 通用 | ③ | ✅ |
-| A5 | 在 Codex、Cursor、GitHub Copilot 中的实际对话演示 | ③ | ✅ GitHub Copilot（图 S9）；Codex、Cursor 📷 待补（见 5.4） |
+| A5 | 在 Codex、Cursor、GitHub Copilot 中的实际对话演示 | ③ | ✅ Codex（S11）、Cursor（S12）、GitHub Copilot（S9、S13），见 5.4 |
 
 ---
 
@@ -370,11 +370,19 @@ aml_register_model(job="quiet_crowd_66zk0b61jx", path="outputs/model", model_nam
 
 ### 5.4 对话演示
 
-<table><tr>
-<td valign="top" width="33%"><b>📷 S11 Codex</b><br>“现在有哪些 GPU 可用？用 isaaclab-dev 开一个开发容器”<br><code>images/azureml-poc/s11-codex.png</code></td>
-<td valign="top" width="33%"><b>📷 S12 Cursor</b><br>“用 job.yml 训练 300 次迭代，告诉我奖励是否在上升”<br><code>images/azureml-poc/s12-cursor.png</code></td>
-<td valign="top"><b>📷 S13 GitHub Copilot</b><br>“把这次训练的模型登记为 legged-policy-dev”<br><code>images/azureml-poc/s13-copilot.png</code></td>
-</tr></table>
+同一个训练代码目录，三个 agent 接力完成“开发容器 → 训练 → 登记模型”。三者使用同一份 Skill 和同一个 MCP 服务器，没有针对单个 agent 的适配。
+
+**S11 Codex**：“现在有哪些 GPU 可用？用 isaaclab-dev 开一个开发容器”。Codex 先读取 Skill，确认 `h100` 空闲后，用 `gpu-1` 规格启动 `isaaclab-dev` 开发容器，并给出 SSH 连接命令和 Studio 链接；容器 4 小时后自动停止。
+
+![S11](images/azureml-poc/s11-codex.png)
+
+**S12 Cursor**：“用 job.yml 训练 300 次迭代，告诉我奖励是否在上升”。Agent 读取 `job.yml`，把默认的 2000 次迭代改为 300 后提交。它发现 GPU 正被 S11 的开发容器占用，说明作业正在排队（Volcano 调度，对应 P5），并设置了监视任务：作业开始后跟踪 `Train.mean_reward`，训练结束后再给出结论。
+
+![S12](images/azureml-poc/s12-cursor.png)
+
+**S13 GitHub Copilot（CLI）**：“把这次训练的模型登记为 legged-policy-dev”。Copilot 经 MCP 调用 `aml_list_jobs` 找到刚完成的训练作业，再调用 `aml_register_model`，登记为 `legged-policy-dev` 第 2 版，并关联来源作业。
+
+![S13](images/azureml-poc/s13-copilot.png)
 
 演示脚本见 [azureml-gpu-dev-demo.md](azureml-gpu-dev-demo.md)。
 
@@ -406,9 +414,8 @@ aml_register_model(job="quiet_crowd_66zk0b61jx", path="outputs/model", model_nam
 | 单卡 PoC | 未验证多节点、多卡分布式训练。正式试用中两台 8 卡虚拟机组成双节点集群，按卡数定义实例类型（`gpu-8` 等），通过作业的 `distribution` 运行 16 卡训练 |
 | 托管计算不支持已有虚拟机 | Azure ML 计算实例 / 计算集群由 Azure ML 创建，不能纳入已有虚拟机；以虚拟机形式提供的 GPU 采用 Arc Kubernetes 计算 |
 | 推理部署 | PoC 只启用了训练（`enableTraining`），未验证在该计算上部署在线推理 |
-| 未在全部 agent 中实测 | MCP 已用标准客户端和 GitHub Copilot 验证；Codex、Cursor 中的实际对话待演示时截图（5.4） |
 | Studio 计算详情页 | Studio 的 `h100` 详情页提示 ClusterUnreachable，实例类型只列出 `defaultinstancetype`。同一时间 Arc 连接状态为 Connected，计算为 Succeeded，作业正常调度，SDK / CLI（`amlx status`）读到完整的实例类型 `gpu-1`、`cpu-4`。该页面由浏览器经工作区私网路径读取集群信息，与交互式服务的浏览器访问限制属同一类，不影响使用 |
-| 与其他平台的 skill 并存 | 同一台机器上若还装有其他训练平台的 skill（例如 OSMO），“上一轮训练为什么失败”这类不提平台的问题可能被路由到别的 skill。`azureml-gpu` 的描述已写明：不指名平台时由它处理，并给出了排障步骤；只使用 Azure ML 的研发环境不受影响 |
+| 与其他平台的 skill 并存 | 同一台机器上若还装有其他训练平台的 skill（例如 OSMO），“上一轮训练为什么失败”这类不提平台的问题可能被路由到别的 skill。`azureml-gpu` 的描述已写明：不指名平台时由它处理，并给出了排障步骤；只使用 Azure ML 的研发环境不受影响。PoC 中 Codex 和 GitHub Copilot 都出现过这种情况；另外，agent 必须配置好 `azureml` MCP 服务器（5.3），否则它拿不到 `aml_*` 工具，更容易选错 skill |
 
 ## 8. 下一步建议
 
