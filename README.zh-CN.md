@@ -7,7 +7,7 @@
 | 方案 | 适用场景 | 文档 |
 |---|---|---|
 | **A. OSMO 仿真作业调度**（NVIDIA OSMO on AKS） | 多仿真器（Isaac / MuJoCo / Gazebo）的批量仿真、训练与 sim2sim 验证流水线，跨 Azure、其他云和本地机房统一调度 | 本页下文、[docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) |
-| **B. Azure ML GPU 研发平台**（自有 GPU 虚拟机 + Azure Arc） | 整机 GPU 虚拟机（如 8 卡 H100）直接成为 Azure ML 计算：开发容器、训练、实验跟踪、模型登记，由 coding agent 通过 CLI / MCP / Skill 驱动 | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md)、[PoC 报告](docs/azureml-gpu-poc-report.md) |
+| **B. Azure ML GPU 研发平台**（已有 GPU 虚拟机以 AKS flex node 接入） | 整机 GPU 虚拟机（如 8 卡 H100）直接成为 Azure ML 计算：开发容器、训练、实验跟踪、模型登记，由 coding agent 通过 CLI / MCP / Skill 驱动 | [PoC 报告](docs/azureml-gpu-poc-report.md)、[docs/aks-flex-node.md](docs/aks-flex-node.md) |
 
 ## 方案 A 架构：OSMO 仿真作业调度（PoC 第一阶段）
 
@@ -15,11 +15,11 @@
 
 _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网入口（AKS API 仅放行管理 IP；Traefik HTTPS 入口对互联网开放，由 OSMO / Keycloak 认证保护） · 灰色 = 经 NAT 出网 · 蓝色点线 = 身份 / 监控。_
 
-## 方案 B 架构：Azure ML GPU 研发平台（自有 GPU 虚拟机）
+## 方案 B 架构：Azure ML GPU 研发平台（已有 GPU 虚拟机）
 
 ![Azure ML GPU 研发平台架构](docs/images/azureml-gpu-dev-architecture.png)
 
-_GPU 虚拟机组成 k3s 集群，经 Azure Arc 挂载为 Azure ML 的 Kubernetes 计算，集群只发起出站连接；作业经 VNet 对等互联走私有终结点访问工作区存储、数据湖和 ACR，使用托管身份，不分发密钥；研发和 coding agent 通过 `amlx`（CLI + MCP + Skill）使用平台。连线说明：绿色 = 私网 · 橙色虚线 = 出站连接 · 蓝色点线 = 身份 / DNS。_
+_已有的 GPU 虚拟机（同一租户的任意订阅、任意区域）以 flex node（AKS 公开预览）加入一个专用 AKS，不需要 k3s 和 Azure Arc；AKS 上的 Azure ML 扩展把它挂载为工作区的 Kubernetes 计算。Pod 网络经 VNet 对等互联（Unbounded-Net），作业走私有终结点访问工作区存储、数据湖和 ACR，使用托管身份，不分发密钥；研发和 coding agent 通过 `amlx`（CLI + MCP + Skill）使用平台。连线说明：绿色 = 私网 · 绿色虚线 = Pod 网络 · 橙色虚线 = SSH（WebSocket） · 蓝色点线 = 身份 / DNS。_
 
 ## 文档
 
@@ -30,7 +30,9 @@ _GPU 虚拟机组成 k3s 集群，经 Azure Arc 挂载为 Azure ML 的 Kubernete
 | [docs/azureml-loop.md](docs/azureml-loop.md) | OSMO + AzureML 闭环：数据湖 → T4 上 Isaac Lab 训练 → MLflow 实验跟踪和模型注册 → MuJoCo 和 Gazebo 中的 sim2sim 验证 |
 | [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) | 混合云机器人训练与仿真验证流水线：Azure 上的一个 OSMO 控制面调度 AKS、其他云和本地 GPU；本地训练，MuJoCo 与 Gazebo（厂商 ROS 2 部署栈）验证分散到多个资源池，结果和门禁集中在 AzureML |
 | [docs/compliance-aware-scheduling.md](docs/compliance-aware-scheduling.md) | 合规感知调度：数据资产的合规级别决定可以在哪些资源池上处理；受限数据只在 Azure 上处理，用 Azure AI Language 和 Azure AI Face 脱敏后才能派发到其他资源池；回传结果附带可追溯清单；Microsoft Purview 作为后续的数据治理中枢 |
-| [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md) | 自有 GPU 虚拟机接入 Azure ML（k3s + Azure Arc）：GPU 开发容器（JupyterLab / VS Code / SSH）、训练作业、实时指标、模型、自定义镜像，由 coding agent 通过 `amlx` CLI、MCP 服务器和 Agent Skill 驱动（[tools/azureml-agent](tools/azureml-agent/README.md)）；演示脚本：[docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md)；PoC 报告：[docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) |
+| [docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) | 方案 B PoC 报告：已有 GPU 虚拟机以 AKS flex node 成为 Azure ML 计算，包括部署、GPU 开发容器（JupyterLab / VS Code / SSH）、自定义镜像、训练与实时曲线、分布式训练、失败排查、模型登记，全部可由 coding agent 通过 `amlx` CLI、MCP 服务器和 Agent Skill 完成（[tools/azureml-agent](tools/azureml-agent/README.md)）；演示脚本：[docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md) |
+| [docs/aks-flex-node.md](docs/aks-flex-node.md) | 已有 GPU 虚拟机（可跨订阅、跨区域）如何以 AKS flex node（公开预览）加入 AKS 并成为 Azure ML 计算：网络（Unbounded-Net、VNet 对等互联、私有 DNS）、GPU Operator、Azure ML 扩展、实例类型、注意事项；已在 T4 和双卡 H100 上验证 |
+| [docs/scheduler-options.md](docs/scheduler-options.md) | GPU 训练调度方案选型：Azure ML（Volcano）、OSMO + KAI 执行 + Azure ML 记录、CycleCloud Workspace for Slurm 对比；同一 AKS 上的推荐架构与试用验证计划 |
 | [docs/private-storage-security.md](docs/private-storage-security.md) | 多云 + 本地作业的私有存储安全设计：存储网关、联合身份、不使用密钥，对照安全最佳实践 |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) | T4 GPU 运行 Isaac Lab / Isaac Sim / MuJoCo / Gazebo 的可行性评估 |
 | [docs/images/](docs/images/) | 方案 A Azure 部署架构图（含外部算力）、方案 B Azure ML GPU 研发平台架构图、OSMO + AzureML 闭环时序图、混合云训练与验证时序图、合规感知调度时序图、OSMO 部署架构图、工作流时序图 |
@@ -74,7 +76,8 @@ _GPU 虚拟机组成 k3s 集群，经 Azure Arc 挂载为 Azure ML 的 Kubernete
   - 替代手柄驱动的手工 sim2sim：两套点足双足机器人预训练策略在 MuJoCo 中跑 1000–1200 个场景（速度指令 × 摩擦 × 负载 × 推力 × 延迟），切成 10 个 OSMO 任务并行。
   - 第二个仿真器直接运行厂商自己的 ROS 2 部署栈（Gazebo Classic + ros2_control + C++ RL 控制器），跑一个场景子集；镜像在集群内构建，存放在私有 ACR；模型必须在两个仿真器中都通过。
   - 按摔倒率和速度跟踪做门禁，决定哪个版本晋级 `stage=production`（冠军 / 挑战者）；场景集升级后对所有已注册模型重新验证。
-- **自有 GPU 虚拟机接入 Azure ML，面向 agent 的研发体验**（[docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md)）：
-  - GPU 虚拟机通过 k3s + Azure Arc 挂载为 Azure ML 的 Kubernetes 计算，所在 VNet 与工作区的私有终结点对等互联。
+- **已有 GPU 虚拟机接入 Azure ML，面向 agent 的研发体验**（[PoC 报告](docs/azureml-gpu-poc-report.md)、[docs/aks-flex-node.md](docs/aks-flex-node.md)）：
+  - 已有 GPU 虚拟机以 flex node（公开预览）加入专用 AKS，不需要 k3s 和 Arc，AKS 上的 Azure ML 扩展把它挂载为 Kubernetes 计算；已在另一个订阅、另一个区域的双卡 H100 上验证，包括双卡 NVLink 分布式训练。
+  - GPU 虚拟机所在 VNet 与工作区的私有终结点对等互联；由 Terraform（`aml_compute_enabled`）和 `deploy/scripts/11-azureml-compute.sh` 部署。
   - `amlx`（CLI + MCP 服务器 + Agent Skill）让 Codex、Cursor、GitHub Copilot、Claude Code 能开 GPU 开发容器、提交训练、读取实时指标和日志、登记模型、构建自定义镜像。
 - **已知限制**：见 [deploy/README.zh-CN.md](deploy/README.zh-CN.md#已知限制第一阶段)。例如，在 OSMO 6.4 发布之前，workflow-data 需要依赖 SAS 轮换器这一变通方案；订阅每晚会自动停机。

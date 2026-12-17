@@ -21,9 +21,10 @@ _连线说明：绿色 = 私网（VNet / Private Link）· 橙色虚线 = 公网
 | 系统节点池（`npsystem`） | — | `Standard_D8s_v4` × 1–3，只运行平台组件：OSMO 控制面、Traefik、KAI、GPU Operator 控制器，以及订阅策略注入的组件 |
 | CPU 作业节点池（`npcpu`） | — | `Standard_D8s_v4` × 1–3，带 taint `osmo/workload=cpu:NoSchedule`，专门运行 OSMO 的 CPU 任务（`default` 平台）。请至少保留 1 台：平台没有空闲资源时，OSMO 会直接拒绝提交 |
 | 公网入口（Traefik） | 固定公网 IP `pip-<base>-ingress`，以及 `snet-aks` 上的 NSG `nsg-<base>-aks` | 只允许来自 Internet、访问入口 IP 80/443 端口的流量。Traefik 绑定到这个 IP（见 deploy/README.zh-CN.md 第 5 步） |
-| AzureML 工作区（`azureml.tf`） | 公网端点（Entra ID + RBAC 保护，由 `aml_public_network_access_enabled` 控制，默认开启，便于在浏览器里使用 Studio），另有私有终结点 | Basic SKU，系统分配标识，默认存储用 Identity 访问（不用 Shared Key）。作为实验（MLflow）、模型和数据资产的记录系统。**不安装** AzureML 的 AKS 扩展，执行仍由 OSMO 负责 |
+| AzureML 工作区（`azureml.tf`） | 公网端点（Entra ID + RBAC 保护，由 `aml_public_network_access_enabled` 控制，默认开启，便于在浏览器里使用 Studio），另有私有终结点 | Basic SKU，系统分配标识，默认存储用 Identity 访问（不用 Shared Key）。作为实验（MLflow）、模型和数据资产的记录系统。OSMO 的 AKS 上**不安装** AzureML 扩展，执行仍由 OSMO 负责（方案 B 使用独立的 AKS，见下一行） |
 | 容器镜像仓库 ACR（`acr.tf`，`acr_enabled`，默认开启） | 私有终结点；启用外部后端时另开放公网端点，只放行外部出口 IP | Premium（私有终结点需要），不启用管理员账号。AKS kubelet 身份有 AcrPull；OSMO 工作负载身份有 AcrPush，镜像由 OSMO 任务在集群内构建并推送（`deploy/workflows/build-image.yaml`）。存放预构建的仿真镜像，如 Gazebo（ROS 2）镜像 |
-| 对等互联的 VNet（`peering.tf`，`peered_vnets`，默认为空） | VNet 对等互联 + 全部私有 DNS 区域链接（privatelink 区域启用 `NxDomainRedirect`） | 让自管 GPU 虚拟机（例如作为 Azure ML Kubernetes 计算）直接经私有终结点访问存储、数据湖、ACR；对端在其他订阅时用 azapi 按资源 ID 创建 |
+| Azure ML GPU 计算，方案 B（`azureml-compute.tf`，`aml_compute_enabled`，默认关闭） | AKS API Server 公网（Azure ML 控制面访问），本地账号开启（Azure ML 扩展的要求）；系统节点子网 `snet-aks-flex` 位于 PoC VNet，出网走 NAT Gateway | 专用 AKS，不带内置网络插件（`network_plugin = "none"`），另有 flex 节点池（azapi，预览 API）：已有 GPU 虚拟机以 flex node 加入，Azure ML 扩展把它挂载为 Kubernetes 计算。集群组件与主机引导见 [deploy/scripts/11-azureml-compute.sh](../../deploy/scripts/11-azureml-compute.sh)。需要预览功能 `AKSFlexNodePreview`、`PutMachinePreview` |
+| 对等互联的 VNet（`peering.tf`，`peered_vnets`，默认为空） | VNet 对等互联 + 全部私有 DNS 区域链接（privatelink 区域启用 `NxDomainRedirect`） | 让 GPU 虚拟机（Azure ML 计算的 flex node）经私网访问 AKS 节点、存储、数据湖、ACR；对端在其他订阅时用 azapi 按资源 ID 创建 |
 | ML 工程师权限（`ml-users.tf`，`ml_users`，默认为空） | — | 每位工程师（Entra object ID）：工作区 AzureML Data Scientist、工作区存储和数据湖 Storage Blob Data Contributor、ACR AcrPush |
 | 数据脱敏用的 Azure AI 服务（`ai-services.tf`，`deid_enabled`，默认开启） | 私有终结点（`privatelink.cognitiveservices.azure.com`），关闭公网访问 | Azure AI Language（`TextAnalytics`，SKU `S`）用于个人信息识别，Azure AI Face（S0）只做人脸检测；关闭本地密钥，OSMO 工作负载身份有 `Cognitive Services User`。只有 Azure 资源池上的作业能访问，见 `docs/compliance-aware-scheduling.md` |
 | 外部算力模拟（`external.tf`，`external_backends_enabled`，默认关闭） | k3s 虚拟机，独立资源组、VNet 和区域（`external_location`，默认 Southeast Asia）；没有任何入站规则（运维用 `az vm run-command`） | 模拟其他云的集群。把外部出口 IP（`external_extra_cidrs` + 这台虚拟机）加入 ACR 白名单和存储网关白名单（输出 `external_access_cidrs`），并为每个外部 OIDC 签发方（`external_oidc_issuers`）在 OSMO 身份上建一条联合凭据。存储账号保持仅私网 |
@@ -148,3 +149,4 @@ kubectl get nodes
   对目标订阅 `terraform plan` 通过（48 个资源）。尚未 apply。
 - 2026-11-05：命名改为 CAF 规范（`naming.tf`），validate 和 plan 再次通过。
 - 2026-11-06：AzureML 集成（`azureml.tf`）已 apply：新增 23 个资源，没有替换。OSMO 身份获得工作区的 `AzureML Data Scientist`，以及 AzureML 存储和数据湖的 `Storage Blob Data Contributor`。
+- 2026-12-16：Azure ML GPU 计算（`azureml-compute.tf`）与第二个对等 VNet：AKS、flex 节点池、子网、NSG、角色分配、对等互联和私有 DNS 链接在评估阶段先用 Azure CLI 创建，随后导入 Terraform（20 个资源），定向 `plan` 无变更。

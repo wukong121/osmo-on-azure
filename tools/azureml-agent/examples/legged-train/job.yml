@@ -10,7 +10,7 @@ code: .
 # Isaac Lab + sshd + MLflow (environments/isaaclab-dev, built with `amlx env build`); a plain
 # `image: nvcr.io/nvidia/isaac-lab:2.1.0` also works for batch jobs (no interactive services)
 environment: azureml:isaaclab-dev@latest
-compute: azureml:h100
+compute: azureml:flex-h100
 resources:
   instance_type: gpu-1
 environment_variables:

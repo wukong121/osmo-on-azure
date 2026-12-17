@@ -154,3 +154,16 @@ output "deid_language_endpoint" {
 output "deid_face_endpoint" {
   value = var.deid_enabled ? azurerm_cognitive_account.deid["face"].endpoint : ""
 }
+
+# 方案 B：Azure ML GPU 计算（azureml-compute.tf）
+output "aml_compute_resource_group" {
+  value = var.aml_compute_enabled ? azurerm_resource_group.aml_compute[0].name : ""
+}
+
+output "aml_compute_aks_name" {
+  value = var.aml_compute_enabled ? azurerm_kubernetes_cluster.aml_compute[0].name : ""
+}
+
+output "aml_compute_flex_pool" {
+  value = var.aml_compute_enabled ? azapi_resource.aml_compute_flex_pool[0].name : ""
+}

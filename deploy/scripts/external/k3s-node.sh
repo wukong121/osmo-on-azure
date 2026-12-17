@@ -9,12 +9,10 @@
 #                  (09-external-backend.sh serves them from the OSMO ingress): the service-account
 #                  issuer becomes <oidc-base-url>/<cluster-name>, which Entra ID trusts through a
 #                  federated credential on the OSMO managed identity (infra/terraform/external.tf).
-#                  "none" keeps the k3s default issuer (e.g. a cluster attached to Azure Machine
-#                  Learning through Azure Arc, which does not use this federation)
+#                  "none" keeps the k3s default issuer (a cluster that does not use this federation)
 #   --gpu          use the NVIDIA container runtime by default and deploy the NVIDIA device plugin
 #                  (needs the NVIDIA driver and nvidia-container-toolkit on the host)
-#   --k3s-version  pin k3s, e.g. v1.36.7+k3s1 (the Azure ML extension supports the AKS GA minor
-#                  versions N-2; default: the k3s stable channel)
+#   --k3s-version  pin k3s, e.g. v1.36.7+k3s1 (default: the k3s stable channel)
 #   --data-dir     k3s data directory (images can be large; default /var/lib/rancher/k3s); the kubelet
 #                  root dir (pod ephemeral storage) goes to <data-dir>/kubelet
 #

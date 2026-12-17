@@ -1,11 +1,12 @@
 ################################################################################
 # Peered VNets: self-managed machines in other Azure VNets (any subscription in the tenant)
 #
-# For GPU VMs attached to Azure Machine Learning as Kubernetes compute (k3s + Azure Arc,
-# deploy/scripts/11-azureml-arc-compute.sh): the VM's VNet is peered with the PoC VNet and linked
-# to its private DNS zones, so jobs and the developer machine reach the workspace storage, the data
-# lake and the other private endpoints directly over the private network — the same topology as GPU
-# VMs deployed next to Azure ML in production. No storage gateway is involved.
+# For GPU VMs that join the Azure ML compute AKS as flex nodes (azureml-compute.tf,
+# deploy/scripts/11-azureml-compute.sh): the VM's VNet is peered with the PoC VNet and linked to its
+# private DNS zones, so the flex node reaches the AKS nodes (pod network) and the host pulls images and
+# jobs reach the workspace storage, the data lake and the other private endpoints directly over the
+# private network — the same topology as GPU VMs deployed next to Azure ML in production. No storage
+# gateway is involved. Address spaces must not overlap (including the AKS pod and service ranges).
 #
 # The remote side of the peering lives in the other VNet's subscription and is created through
 # azapi by resource ID (the deployment identity needs Network Contributor on that VNet).

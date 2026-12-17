@@ -7,7 +7,7 @@ GPU compute platforms on Azure for embodied-AI and robotics teams. The repo cont
 | Solution | When to use | Documents |
 |---|---|---|
 | **A. Simulation job scheduling with OSMO** ([NVIDIA OSMO](https://github.com/NVIDIA/OSMO) on AKS) | Batch simulation, training and sim2sim validation pipelines across simulators (Isaac / MuJoCo / Gazebo), scheduled across Azure, other clouds and on-prem | below, [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) |
-| **B. Azure ML GPU development platform** (self-managed GPU VMs + Azure Arc) | Whole GPU VMs (e.g. 8× H100) become Azure ML compute: dev containers, training, experiment tracking, model registry — driven by coding agents through CLI / MCP / Skill | [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md), [PoC report](docs/azureml-gpu-poc-report.md) |
+| **B. Azure ML GPU development platform** (existing GPU VMs as AKS flex nodes) | Whole GPU VMs (e.g. 8× H100) become Azure ML compute: dev containers, training, experiment tracking, model registry — driven by coding agents through CLI / MCP / Skill | [PoC report](docs/azureml-gpu-poc-report.md), [docs/aks-flex-node.md](docs/aks-flex-node.md) |
 
 ## Solution A architecture: simulation job scheduling with OSMO (PoC phase 1)
 
@@ -15,11 +15,11 @@ GPU compute platforms on Azure for embodied-AI and robotics teams. The repo cont
 
 _Edges: green = private (VNet / Private Link) · orange dashed = public entry (AKS API: admin IPs only; HTTPS ingress via Traefik: internet, OSMO/Keycloak authentication) · grey = outbound via NAT · blue dotted = identity / monitoring._
 
-## Solution B architecture: Azure ML GPU development platform (self-managed GPU VMs)
+## Solution B architecture: Azure ML GPU development platform (existing GPU VMs)
 
 ![Azure ML GPU development platform architecture](docs/images/azureml-gpu-dev-architecture.png)
 
-_The GPU VMs form a k3s cluster attached to Azure ML as Kubernetes compute through Azure Arc; the cluster only makes outbound connections. Jobs reach the workspace storage, data lake and ACR over VNet peering and private endpoints with a managed identity — no keys are handed out. Developers and coding agents use the platform through `amlx` (CLI + MCP + Skill). Edges: green = private · orange dashed = outbound connections · blue dotted = identity / DNS._
+_Existing GPU VMs (any subscription in the tenant, any region) join a dedicated AKS cluster as flex nodes (AKS public preview) — no k3s, no Azure Arc; the Azure ML extension on that AKS attaches it to the workspace as Kubernetes compute. Pod networking runs over VNet peering (Unbounded-Net), and jobs reach the workspace storage, data lake and ACR through private endpoints with a managed identity — no keys are handed out. Developers and coding agents use the platform through `amlx` (CLI + MCP + Skill). Edges: green = private · green dashed = pod network · orange dashed = SSH over WebSocket · blue dotted = identity / DNS._
 
 ## Documents
 
@@ -30,7 +30,9 @@ _The GPU VMs form a k3s cluster attached to Azure ML as Kubernetes compute throu
 | [docs/azureml-loop.md](docs/azureml-loop.md) (Chinese) | OSMO + AzureML closed loop: data lake → Isaac Lab training on T4 → MLflow tracking and model registry → sim2sim validation in MuJoCo and Gazebo |
 | [docs/hybrid-robot-pipeline.md](docs/hybrid-robot-pipeline.md) (Chinese) | Hybrid robot training and sim2sim pipeline: one OSMO control plane in Azure schedules AKS, another cloud and on-prem GPU; training on-prem, validation in MuJoCo and Gazebo (vendor ROS 2 stack) across pools, results and gating in AzureML |
 | [docs/compliance-aware-scheduling.md](docs/compliance-aware-scheduling.md) (Chinese) | Compliance-aware scheduling: a data asset's classification decides which pools may process it; restricted data stays in Azure and is de-identified there with Azure AI Language and Azure AI Face before it may go to other pools; returned results carry a traceable manifest; Microsoft Purview as the to-be governance hub |
-| [docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md) (Chinese) | Self-managed GPU VMs attached to Azure ML (k3s + Azure Arc): GPU dev containers (JupyterLab / VS Code / SSH), training jobs, live metrics, models, custom images — driven by coding agents through the `amlx` CLI, MCP server and Agent Skill ([tools/azureml-agent](tools/azureml-agent/README.md)); demo script: [docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md); PoC report: [docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) |
+| [docs/azureml-gpu-poc-report.md](docs/azureml-gpu-poc-report.md) (Chinese) | Solution B PoC report: existing GPU VMs as Azure ML compute through AKS flex nodes — deployment, GPU dev containers (JupyterLab / VS Code / SSH), custom images, training with live metrics, distributed training, failure diagnosis, model registry, all driven by coding agents through the `amlx` CLI, MCP server and Agent Skill ([tools/azureml-agent](tools/azureml-agent/README.md)); demo script: [docs/azureml-gpu-dev-demo.md](docs/azureml-gpu-dev-demo.md) |
+| [docs/aks-flex-node.md](docs/aks-flex-node.md) (Chinese) | How existing GPU VMs (any subscription / region) join AKS as flex nodes (preview) and become Azure ML compute: networking (Unbounded-Net, VNet peering, private DNS), GPU Operator, Azure ML extension, instance types, caveats; verified on T4 and dual-H100 VMs |
+| [docs/scheduler-options.md](docs/scheduler-options.md) (Chinese) | GPU training scheduler options: Azure ML (Volcano) vs. OSMO + KAI with Azure ML as the system of record vs. CycleCloud Workspace for Slurm; recommended architecture on one AKS, trial plan |
 | [docs/private-storage-security.md](docs/private-storage-security.md) (Chinese) | Private storage design for multi-cloud + on-prem jobs: storage gateway, federated identity, no keys, mapped to security best practices |
 | [docs/t4-feasibility.md](docs/t4-feasibility.md) (Chinese) | Feasibility of running Isaac Lab / Isaac Sim / MuJoCo / Gazebo on T4 GPUs |
 | [docs/images/](docs/images/) | Solution A Azure architecture (with external compute), solution B Azure ML GPU development platform architecture, OSMO + AzureML closed-loop sequence, hybrid training and validation sequence, compliance-aware scheduling sequence, OSMO deployment architecture, OSMO workflow sequence |
@@ -74,7 +76,8 @@ _The GPU VMs form a k3s cluster attached to Azure ML as Kubernetes compute throu
   - Replaces manual, joystick-driven sim2sim checks: two pretrained point-foot biped policies run through 1000–1200 MuJoCo scenarios (velocity commands × friction × payload × push × latency) in 10 parallel OSMO tasks.
   - A second simulator runs the vendor's own ROS 2 deployment stack (Gazebo Classic + ros2_control + C++ RL controller) on a scenario subset, from an image built in the cluster and stored in a private ACR; a model must pass in both simulators.
   - A gate on fall rate and velocity tracking decides which version becomes `stage=production` (champion/challenger), and a new scenario-set version re-validates every registered model.
-- **Agent-friendly Azure ML on self-managed GPU VMs** ([docs/azureml-gpu-dev.md](docs/azureml-gpu-dev.md)):
-  - A GPU VM joins Azure ML as Kubernetes compute through k3s + Azure Arc; its VNet is peered with the workspace's private endpoints.
+- **Agent-friendly Azure ML on existing GPU VMs** ([PoC report](docs/azureml-gpu-poc-report.md), [docs/aks-flex-node.md](docs/aks-flex-node.md)):
+  - Existing GPU VMs join a dedicated AKS as flex nodes (preview, no k3s or Arc) and the Azure ML extension on AKS attaches them as Kubernetes compute — verified on a dual-H100 VM in another subscription and region, including 2-GPU distributed training over NVLink.
+  - The GPU VMs' VNet is peered with the workspace's private endpoints; Terraform (`aml_compute_enabled`) and `deploy/scripts/11-azureml-compute.sh` set it up.
   - `amlx` (CLI + MCP server + Agent Skill) lets Codex, Cursor, GitHub Copilot or Claude Code open GPU dev containers, submit training, read live metrics and logs, register models and build custom images.
 - **Known limitations**: see [deploy/README.md](deploy/README.md#known-limitations-phase-1). For example, the workflow-data SAS workaround stays in place until OSMO 6.4, and the subscription shuts the environment down every night.

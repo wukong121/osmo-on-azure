@@ -1,12 +1,12 @@
 # 演示脚本：用 coding agent 在 Azure ML GPU 上开发与训练
 
-> 面向算法 / 研发团队，约 25 分钟。主线是“用自然语言让 agent 完成平台操作”，每一步同时展示 Azure ML Studio 中的对应结果，说明 agent 操作的都是标准的 Azure ML 对象。技术细节见 [azureml-gpu-dev.md](azureml-gpu-dev.md)。
+> 面向算法 / 研发团队，约 25 分钟。主线是“用自然语言让 agent 完成平台操作”，每一步同时展示 Azure ML Studio 中的对应结果，说明 agent 操作的都是标准的 Azure ML 对象。部署与技术细节见 [PoC 验证报告](azureml-gpu-poc-report.md) 和 [aks-flex-node.md](aks-flex-node.md)。
 
 ## 1. 会前准备（提前一天）
 
 | 项 | 操作 | 检查 |
 |---|---|---|
-| GPU 计算在线 | `amlx status` | `h100` 为 Succeeded，实例类型有 `gpu-1`，无残留作业 |
+| GPU 计算在线 | `amlx status` | `flex-h100` 为 Succeeded，实例类型有 `gpu-1`、`gpu-2`，无残留作业 |
 | 镜像已缓存 | 提前各跑一次 `isaaclab-dev`、`pytorch-dev` 的作业或开发容器 | 首次拉取 Isaac Lab 镜像约 8 分钟，缓存后开发容器约 2 分钟就绪 |
 | Agent 已接入 | 安装 skill（`~/.agents/skills/azureml-gpu`）和 MCP（见 `tools/azureml-agent/README.md`） | 在 agent 里问“列出 azureml 的工具”能看到 `aml_*` |
 | 训练参数 | 准备好训练仓库地址和任务 ID（环境变量 `TRAIN_REPO`、`TRAIN_TASK`），演示用 300 次迭代 | 预先跑通一次，记下作业名备用 |
@@ -22,9 +22,9 @@
 
 > 现在 Azure ML 上有哪些 GPU 可用？有没有正在跑的任务？
 
-预期：agent 调用 `aml_status`，回答计算 `h100`、实例类型（`gpu-1` = 1 张 H100 / 16 CPU / 96 GiB）、当前活动作业。
+预期：agent 调用 `aml_status`，回答计算 `flex-h100`、实例类型（`gpu-1` = 1 张 H100、`gpu-2` = 2 张 H100）、当前活动作业。
 
-讲解要点：GPU 虚拟机通过 Azure Arc 成为 Azure ML 的计算；研发看到的是“计算 + 实例类型”，不需要关心机器在哪里。
+讲解要点：已有的 GPU 虚拟机以 AKS flex node 加入 AKS，成为 Azure ML 的计算；研发看到的是“计算 + 实例类型”，不需要关心机器在哪里。
 
 ### 第 2 幕：GPU 开发容器（6 分钟）
 

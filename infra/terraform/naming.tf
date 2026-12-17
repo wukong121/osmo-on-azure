@@ -63,6 +63,13 @@ locals {
     np_gpu         = "npgput4"
     np_cpu         = "npcpu"
 
+    # Azure ML GPU 计算（azureml-compute.tf）：<缩写>-<workload>-flex-<区域>
+    rg_aml_compute          = "rg-${var.workload}-flex-${local.location_short}"
+    nsg_aml_compute         = "nsg-${var.workload}-flex-${local.location_short}"
+    snet_aml_compute        = "snet-aks-flex"
+    aks_aml_compute         = "aks-${var.workload}-flex-${local.location_short}"
+    aks_aml_compute_node_rg = "MC_rg-${var.workload}-flex-${local.location_short}_aks-${var.workload}-flex-${local.location_short}_${var.location}"
+
     # 身份
     id_aks  = "id-${local.base_name}-aks"
     id_osmo = "id-${local.base_name}-osmo"

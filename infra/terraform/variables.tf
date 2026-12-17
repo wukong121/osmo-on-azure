@@ -382,8 +382,29 @@ variable "log_analytics_retention_days" {
   default     = 30
 }
 
+variable "aml_compute_enabled" {
+  description = "方案 B：创建 Azure ML GPU 计算用的 AKS（不带网络插件）和 flex 节点池，已有 GPU 虚拟机以 flex node 加入（azureml-compute.tf）。需先注册预览功能 AKSFlexNodePreview、PutMachinePreview"
+  type        = bool
+  default     = false
+}
+
+variable "aml_compute" {
+  description = "Azure ML GPU 计算的 AKS：节点子网（PoC VNet 内）、Pod / Service 网段（不能与 VNet、对等网络和 flex Pod 网段重叠）、系统节点规格、Kubernetes 版本、flex 节点池名称；dns_prefix 只在新建时生效"
+  type = object({
+    subnet_cidr        = optional(string, "10.10.16.0/24")
+    pod_cidr           = optional(string, "10.248.0.0/16")
+    service_cidr       = optional(string, "10.250.0.0/16")
+    dns_service_ip     = optional(string, "10.250.0.10")
+    system_vm_size     = optional(string, "Standard_D8s_v4")
+    kubernetes_version = optional(string, "1.36.2")
+    flex_pool_name     = optional(string, "flexgpu")
+    dns_prefix         = optional(string, "aks-osmo-flex")
+  })
+  default = {}
+}
+
 variable "peered_vnets" {
-  description = "Other Azure VNets (any subscription in the tenant) peered with the PoC VNet and linked to its private DNS zones, e.g. the VNet of a GPU VM attached to Azure ML as Kubernetes compute: { h100 = { id = \"/subscriptions/.../virtualNetworks/...\" } }. Address spaces must not overlap"
+  description = "Other Azure VNets (any subscription in the tenant) peered with the PoC VNet and linked to its private DNS zones, e.g. the VNet of a GPU VM joined to the Azure ML compute as a flex node: { h100 = { id = \"/subscriptions/.../virtualNetworks/...\" } }. Address spaces must not overlap"
   type        = map(object({ id = string }))
   default     = {}
 }

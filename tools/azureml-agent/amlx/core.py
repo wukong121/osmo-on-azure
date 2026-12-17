@@ -303,7 +303,7 @@ def submit(command: str | None = None, code: str | None = None, image: str | Non
            yaml_file: str | None = None, set_values: dict[str, Any] | None = None,
            tensorboard_dir: str | None = None) -> dict:
     """Submit a training job: either from a job YAML (yaml_file, optional set_values overrides such as
-    {"compute": "h100"}), or from a command line + code folder + container image / environment."""
+    {"compute": "flex-h100"}), or from a command line + code folder + container image / environment."""
     from azure.ai.ml import command as command_job, load_job
     from azure.ai.ml.entities import JobResourceConfiguration
 
@@ -461,7 +461,7 @@ def create_environment(name: str, image: str, description: str | None = None) ->
 def _registry() -> str:
     ws = client().workspaces.get(client().workspace_name)
     if not ws.container_registry:
-        raise ValueError("the workspace has no container registry (deploy/scripts/11-azureml-arc-compute.sh workspace-acr)")
+        raise ValueError("the workspace has no container registry (deploy/scripts/11-azureml-compute.sh workspace-acr)")
     return ws.container_registry.rstrip("/").split("/")[-1]
 
 
